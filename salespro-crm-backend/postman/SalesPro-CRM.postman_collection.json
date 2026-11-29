@@ -1,0 +1,1510 @@
+{
+  "info": {
+    "_postman_id": "b7e4c1a0-5d2f-4e8b-9c31-salespro000001",
+    "name": "SalesPro CRM API",
+    "description": "Complete API for the SalesPro CRM backend (Spring Boot 3.5.x, MySQL 8).\n\n## How to use this collection\n\n1. Select the **SalesPro CRM - Local** environment (or set `baseUrl` yourself).\n2. Run **Auth > Login as ADMIN**. Its test script stores the JWT in the collection variable `token`, so every other request is authenticated automatically.\n3. Run anything else. Requests that create a record store its id (`leadId`, `customerId`, ...) so follow-up requests work without copying ids by hand.\n\n## Authentication\n\nAll endpoints require `Authorization: Bearer <token>` except `POST /api/auth/login`.\nThe collection sets that header for you at the collection level.\n\nTokens last 24 hours. A 401 means the token is missing, invalid or expired: log in again.\nA 403 means you are logged in but your role is not allowed.\n\n## Roles\n\n- **ADMIN** - everything, including all `/api/users` endpoints and every `DELETE`.\n- **SALES** - sees and edits only the leads, opportunities and activities assigned to them. Customers are shared. Cannot delete anything.\n\n## Response shape\n\nEvery response is the same envelope:\n\n```json\n{ \"success\": true, \"message\": \"...\", \"data\": { } }\n{ \"success\": false, \"message\": \"...\", \"errors\": [ ] }\n```",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@salespro.com",
+      "type": "string"
+    },
+    {
+      "key": "adminPassword",
+      "value": "Admin@12345",
+      "type": "string"
+    },
+    {
+      "key": "salesEmail",
+      "value": "ravi.kumar@salespro.com",
+      "type": "string"
+    },
+    {
+      "key": "salesPassword",
+      "value": "Sales@12345",
+      "type": "string"
+    },
+    {
+      "key": "currentUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "leadId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "opportunityId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "activityId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "description": "Login and identity. `POST /login` is the only endpoint that does not need a token.\n\n**Order matters:** whichever login you run last decides the role for every later request, because both store the token in the same collection variable.",
+      "item": [
+        {
+          "name": "Login as ADMIN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "const body = pm.response.json();",
+                  "pm.test('returns a token', () => pm.expect(body.data.token).to.be.a('string'));",
+                  "pm.test('never returns a password', () => pm.expect(pm.response.text()).to.not.include('\"password\"'));",
+                  "",
+                  "// Stored so every other request in the collection is authenticated.",
+                  "pm.collectionVariables.set('token', body.data.token);",
+                  "pm.collectionVariables.set('currentUserId', body.data.user.id);",
+                  "console.log('Token saved. Logged in as', body.data.user.email, '(' + body.data.user.role + ')');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Returns a JWT plus the user profile.\n\n**401** wrong password or unknown email (deliberately the same message, so the API cannot be used to discover which emails have accounts).\n**403** the account has been deactivated.\n**429** five failed attempts from this email and address; locked for 15 minutes."
+          }
+        },
+        {
+          "name": "Get current user",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "The user the token belongs to, read fresh from the database. This is how a React app restores the signed-in user after a page refresh."
+          }
+        },
+        {
+          "name": "Login as SALES (switches role)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('token', body.data.token);",
+                  "pm.collectionVariables.set('currentUserId', body.data.user.id);",
+                  "console.log('Now acting as SALES user id', body.data.user.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{salesEmail}}\",\n  \"password\": \"{{salesPassword}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Replaces the stored token with a SALES user's token.\n\nEverything you run afterwards acts as SALES: list endpoints return only the records assigned to that user, all /api/users endpoints return 403, and every DELETE returns 403.\n\nRun \"Login as ADMIN\" again to switch back."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leads",
+      "description": "Lead management. SALES users see only leads assigned to them. DELETE is ADMIN-only.",
+      "item": [
+        {
+          "name": "Create lead",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('leadId', body.data.id);",
+                  "pm.test('defaults to status NEW', () => pm.expect(body.data.status).to.eql('NEW'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Anita\",\n  \"lastName\": \"Sharma\",\n  \"email\": \"anita.sharma@acme.com\",\n  \"phone\": \"+91 98765 43210\",\n  \"company\": \"Acme Corporation\",\n  \"source\": \"Website\",\n  \"notes\": \"Requested a product demo\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leads",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ]
+            },
+            "description": "Only `firstName` is required. `status` defaults to NEW and cannot be set to CONVERTED here.\n\nOptional `assignedToId`: an ADMIN may assign to any active user; a SALES user may only assign to themselves, and a lead they create is auto-assigned to them."
+          }
+        },
+        {
+          "name": "List leads",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads?page=0&size=20&sort=createdAt,desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "acme",
+                  "disabled": true,
+                  "description": "Matches first name, last name, email, company or phone"
+                },
+                {
+                  "key": "status",
+                  "value": "NEW",
+                  "disabled": true,
+                  "description": "NEW | CONTACTED | QUALIFIED | LOST | CONVERTED"
+                },
+                {
+                  "key": "source",
+                  "value": "Website",
+                  "disabled": true
+                },
+                {
+                  "key": "assignedToId",
+                  "value": "2",
+                  "disabled": true,
+                  "description": "ADMIN only; ignored for SALES users"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "createdAt,desc",
+                  "description": "field,asc|desc"
+                }
+              ]
+            },
+            "description": "Paginated. An unknown `sort` field returns 400, not 500."
+          }
+        },
+        {
+          "name": "Get lead by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/{{leadId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "{{leadId}}"
+              ]
+            },
+            "description": "Includes `assignedTo` and, for a converted lead, `convertedCustomer`."
+          }
+        },
+        {
+          "name": "Update lead",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Anita\",\n  \"lastName\": \"Sharma-Rao\",\n  \"email\": \"anita.sharma@acme.com\",\n  \"phone\": \"+91 98765 43210\",\n  \"company\": \"Acme Corporation Ltd\",\n  \"source\": \"Referral\",\n  \"notes\": \"Demo completed, sending proposal\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/{{leadId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "{{leadId}}"
+              ]
+            },
+            "description": "`status` is not editable here - use PATCH /status.\n\n**409** if the lead has already been converted: it becomes read-only so its details cannot drift from the customer record it produced."
+          }
+        },
+        {
+          "name": "Change lead status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"QUALIFIED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/{{leadId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "{{leadId}}",
+                "status"
+              ]
+            },
+            "description": "NEW | CONTACTED | QUALIFIED | LOST.\n\n**409** for CONVERTED: that must go through the convert endpoint so the customer record is actually created."
+          }
+        },
+        {
+          "name": "Convert lead to customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('customerId', body.data.id);",
+                  "pm.test('links back to the lead', () => pm.expect(body.data.convertedFromLeadId).to.not.be.null);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"address\": \"12 MG Road\",\n  \"city\": \"Hyderabad\",\n  \"state\": \"Telangana\",\n  \"country\": \"India\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/{{leadId}}/convert",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "{{leadId}}",
+                "convert"
+              ]
+            },
+            "description": "Creates the customer and marks the lead CONVERTED in one transaction. The lead row is preserved.\n\nThe body is optional - send `{}` to copy the lead details as they are. Name, email, phone and company are always copied from the lead.\n\n**409** the lead is not QUALIFIED, or is already converted.\n**409** a customer already uses that email address."
+          }
+        },
+        {
+          "name": "Delete lead (ADMIN)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leads/{{leadId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leads",
+                "{{leadId}}"
+              ]
+            },
+            "description": "**204** on success. **403** for a SALES user.\n\n**409** if the lead has been converted, or still has activity records."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customers",
+      "description": "Customer management. Customers are shared across the team - both roles can read and edit them. DELETE is ADMIN-only.",
+      "item": [
+        {
+          "name": "Create customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('customerId', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Meera\",\n  \"lastName\": \"Iyer\",\n  \"email\": \"meera.iyer@zenith.com\",\n  \"phone\": \"+91 98111 22333\",\n  \"company\": \"Zenith Limited\",\n  \"address\": \"45 Park Street\",\n  \"city\": \"Pune\",\n  \"state\": \"Maharashtra\",\n  \"country\": \"India\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/customers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ]
+            },
+            "description": "For a customer entered directly. Converting a lead is the other route in.\n\n**409** the email is already used by another customer. Email may be omitted; several customers with no email are allowed."
+          }
+        },
+        {
+          "name": "List customers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers?page=0&size=20&sort=createdAt,desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "zenith",
+                  "disabled": true,
+                  "description": "Matches name, email, company or phone"
+                },
+                {
+                  "key": "city",
+                  "value": "Pune",
+                  "disabled": true
+                },
+                {
+                  "key": "state",
+                  "value": "Maharashtra",
+                  "disabled": true
+                },
+                {
+                  "key": "country",
+                  "value": "India",
+                  "disabled": true
+                },
+                {
+                  "key": "convertedOnly",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "true = only customers converted from a lead; false = only direct"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "createdAt,desc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get customer profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update customer",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Meera\",\n  \"lastName\": \"Iyer-Nair\",\n  \"email\": \"meera.iyer@zenith.com\",\n  \"phone\": \"+91 98111 22333\",\n  \"company\": \"Zenith Limited\",\n  \"address\": \"45 Park Street\",\n  \"city\": \"Mumbai\",\n  \"state\": \"Maharashtra\",\n  \"country\": \"India\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "The originating lead reference is not editable: it records how this customer came to exist."
+          }
+        },
+        {
+          "name": "Customer opportunities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}/opportunities?page=0&size=20",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}",
+                "opportunities"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                }
+              ]
+            },
+            "description": "A SALES user sees only the deals assigned to them."
+          }
+        },
+        {
+          "name": "Customer activity history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}/activities?page=0&size=20&sort=dueDate,desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}",
+                "activities"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "dueDate,desc"
+                }
+              ]
+            },
+            "description": "A SALES user sees only the follow-ups assigned to them."
+          }
+        },
+        {
+          "name": "Delete customer (ADMIN)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/customers/{{customerId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "customers",
+                "{{customerId}}"
+              ]
+            },
+            "description": "**204** on success. **403** for SALES.\n\n**409** if the customer has opportunities or activities - that is sales history, so delete or reassign those first.\n\nIf the customer came from a lead, deleting it **undoes the conversion**: the lead returns to QUALIFIED and can be converted again."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Opportunities",
+      "description": "Sales pipeline. SALES users see only deals assigned to them. DELETE is ADMIN-only.",
+      "item": [
+        {
+          "name": "Create opportunity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('opportunityId', body.data.id);",
+                  "pm.test('stage defaults to PROSPECTING', () => pm.expect(body.data.stage).to.eql('PROSPECTING'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Zenith ERP rollout\",\n  \"description\": \"Three-year platform contract\",\n  \"customerId\": {{customerId}},\n  \"amount\": 250000.50,\n  \"expectedCloseDate\": \"2027-03-31\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/opportunities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "opportunities"
+              ]
+            },
+            "description": "`amount` must be greater than zero, with at most 2 decimal places and 10 digits before the point.\n\n`expectedCloseDate` is optional but **cannot be in the past when creating** - you do not plan a new deal to close last month. Updates allow past dates, because real deals slip."
+          }
+        },
+        {
+          "name": "List opportunities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/opportunities?page=0&size=20&sort=amount,desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "opportunities"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "ERP",
+                  "disabled": true,
+                  "description": "Matches deal title, description, and the customer's name or company"
+                },
+                {
+                  "key": "stage",
+                  "value": "PROPOSAL",
+                  "disabled": true,
+                  "description": "PROSPECTING | PROPOSAL | NEGOTIATION | WON | LOST"
+                },
+                {
+                  "key": "customerId",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "assignedToId",
+                  "value": "2",
+                  "disabled": true,
+                  "description": "ADMIN only; ignored for SALES"
+                },
+                {
+                  "key": "openOnly",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "true = live pipeline (not WON/LOST); false = closed deals only"
+                },
+                {
+                  "key": "closeFrom",
+                  "value": "2026-01-01",
+                  "disabled": true,
+                  "description": "yyyy-MM-dd"
+                },
+                {
+                  "key": "closeTo",
+                  "value": "2027-12-31",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "amount,desc"
+                }
+              ]
+            },
+            "description": "`openOnly=true` is what a pipeline board should request."
+          }
+        },
+        {
+          "name": "Get opportunity by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/opportunities/{{opportunityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "opportunities",
+                "{{opportunityId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update opportunity",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Zenith ERP rollout - phase 2\",\n  \"description\": \"Extended scope\",\n  \"customerId\": {{customerId}},\n  \"amount\": 300000.00,\n  \"expectedCloseDate\": \"2027-06-30\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/opportunities/{{opportunityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "opportunities",
+                "{{opportunityId}}"
+              ]
+            },
+            "description": "`stage` is not editable here - use PATCH /stage."
+          }
+        },
+        {
+          "name": "Change stage",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stage\": \"WON\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/opportunities/{{opportunityId}}/stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "opportunities",
+                "{{opportunityId}}",
+                "stage"
+              ]
+            },
+            "description": "Any transition is allowed, including reopening a WON or LOST deal, because a mistake has to be correctable.\n\nMoving to WON or LOST stamps `closedAt`; reopening clears it. That field is what the dashboard's monthly revenue report groups by, so reopened deals correctly drop out of past months."
+          }
+        },
+        {
+          "name": "Delete opportunity (ADMIN)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/opportunities/{{opportunityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "opportunities",
+                "{{opportunityId}}"
+              ]
+            },
+            "description": "**204** on success. **403** for SALES."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Activities (follow-ups)",
+      "description": "Follow-up management. Each activity belongs to exactly one lead OR one customer - never both, never neither.",
+      "item": [
+        {
+          "name": "Create activity for a customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('activityId', body.data.id);",
+                  "pm.test('starts PENDING with no completedAt', () => {",
+                  "  pm.expect(body.data.status).to.eql('PENDING');",
+                  "  pm.expect(body.data.completedAt).to.be.null;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Implementation kick-off call\",\n  \"description\": \"Walk through the rollout plan\",\n  \"type\": \"CALL\",\n  \"dueDate\": \"2027-01-15T10:30:00\",\n  \"customerId\": {{customerId}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/activities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities"
+              ]
+            },
+            "description": "`type`: CALL | MEETING | EMAIL | TASK. `dueDate` is ISO date-time without a zone, e.g. `2027-01-15T10:30:00`.\n\nSend **either** `customerId` **or** `leadId`:\n- both -> **409** \"not both\"\n- neither -> **409** \"either leadId or customerId\"\n\nA past `dueDate` is allowed: an already-overdue follow-up is a real state, and calls do get logged late."
+          }
+        },
+        {
+          "name": "Create activity for a lead",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Qualification email\",\n  \"type\": \"EMAIL\",\n  \"dueDate\": \"2027-01-10T09:00:00\",\n  \"leadId\": {{leadId}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/activities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List activities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/activities?page=0&size=20&sort=dueDate,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "call",
+                  "disabled": true,
+                  "description": "Matches title or description"
+                },
+                {
+                  "key": "type",
+                  "value": "CALL",
+                  "disabled": true,
+                  "description": "CALL | MEETING | EMAIL | TASK"
+                },
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "disabled": true,
+                  "description": "PENDING | COMPLETED | CANCELLED"
+                },
+                {
+                  "key": "leadId",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "customerId",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "assignedToId",
+                  "value": "2",
+                  "disabled": true,
+                  "description": "ADMIN only"
+                },
+                {
+                  "key": "overdue",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "true = PENDING and past due"
+                },
+                {
+                  "key": "dueFrom",
+                  "value": "2026-01-01T00:00:00",
+                  "disabled": true
+                },
+                {
+                  "key": "dueTo",
+                  "value": "2027-12-31T23:59:59",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "dueDate,asc"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upcoming follow-ups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/activities/upcoming?withinDays=7",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities",
+                "upcoming"
+              ],
+              "query": [
+                {
+                  "key": "withinDays",
+                  "value": "7",
+                  "description": "Optional window; omit for everything in the future"
+                }
+              ]
+            },
+            "description": "PENDING and due now or later, soonest first. Row-scoped for SALES users."
+          }
+        },
+        {
+          "name": "Overdue follow-ups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/activities/overdue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities",
+                "overdue"
+              ]
+            },
+            "description": "PENDING with the due date already past, oldest first. Overdue is computed from the data on every request, never stored, so it cannot go stale."
+          }
+        },
+        {
+          "name": "Get activity by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/activities/{{activityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities",
+                "{{activityId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update activity",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Implementation kick-off call (rescheduled)\",\n  \"description\": \"Moved at the customer's request\",\n  \"type\": \"MEETING\",\n  \"dueDate\": \"2027-01-20T14:00:00\",\n  \"customerId\": {{customerId}}\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/activities/{{activityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities",
+                "{{activityId}}"
+              ]
+            },
+            "description": "`status` is not editable here. Sending `leadId` instead of `customerId` moves the activity and clears the other side."
+          }
+        },
+        {
+          "name": "Mark completed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('completedAt is stamped', () => pm.expect(body.data.completedAt).to.not.be.null);",
+                  "pm.test('no longer overdue', () => pm.expect(body.data.overdue).to.be.false);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/activities/{{activityId}}/complete",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities",
+                "{{activityId}}",
+                "complete"
+              ]
+            },
+            "description": "No body needed. Stamps `completedAt`.\n\n**409** already completed (so a double submit cannot overwrite the original timestamp).\n**409** the activity is CANCELLED - reopen it first."
+          }
+        },
+        {
+          "name": "Cancel or reopen",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"CANCELLED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/activities/{{activityId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities",
+                "{{activityId}}",
+                "status"
+              ]
+            },
+            "description": "PENDING | COMPLETED | CANCELLED.\n\nMoving away from COMPLETED clears `completedAt`, so a reopened follow-up never still claims to have been finished."
+          }
+        },
+        {
+          "name": "Delete activity (ADMIN)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/activities/{{activityId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "activities",
+                "{{activityId}}"
+              ]
+            },
+            "description": "**204** on success. **403** for SALES."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "description": "Read-only aggregates for the home page. ADMIN sees the whole organisation; SALES sees their own records (customers are shared).",
+      "item": [
+        {
+          "name": "Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/summary?recentLimit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "recentLimit",
+                  "value": "5",
+                  "description": "1-50; recent leads and activities"
+                }
+              ]
+            },
+            "description": "Every headline figure in one request: total leads, customers, opportunities, open/won/lost counts, won revenue, open pipeline value, pending and overdue follow-ups, plus recent leads and activities.\n\n`wonRevenue` sums WON deals only - lost deals are excluded."
+          }
+        },
+        {
+          "name": "Sales performance (monthly)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/sales-performance?months=12",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "sales-performance"
+              ],
+              "query": [
+                {
+                  "key": "months",
+                  "value": "12",
+                  "description": "1-36 trailing months"
+                }
+              ]
+            },
+            "description": "Won deals and revenue per month, grouped by when each deal actually closed.\n\nEvery month in the window is returned, including months with no sales (`revenue: 0.00`), so a chart has no gaps."
+          }
+        },
+        {
+          "name": "Leads by status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/leads-by-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "leads-by-status"
+              ]
+            },
+            "description": "All five statuses, always present and in declaration order, zero-filled where empty - so a chart never changes shape as data arrives."
+          }
+        },
+        {
+          "name": "Opportunities by stage",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/opportunities-by-stage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "opportunities-by-stage"
+              ]
+            },
+            "description": "Count and total value per stage. All five stages, zero-filled."
+          }
+        },
+        {
+          "name": "Recent activities",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/recent-activities?limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "recent-activities"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "description": "1-50"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users (ADMIN only)",
+      "description": "User management. Every endpoint in this folder returns 403 for a SALES user. There is no DELETE: users are deactivated instead, because leads, opportunities and activities reference them.",
+      "item": [
+        {
+          "name": "Create user",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('userId', pm.response.json().data.id);",
+                  "pm.test('password is never returned', () => pm.expect(pm.response.text()).to.not.include('\"password\"'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Priya Nair\",\n  \"email\": \"priya.nair@salespro.com\",\n  \"password\": \"Sales@12345\",\n  \"role\": \"SALES\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "description": "`role`: ADMIN | SALES. Password is 8-72 characters and is BCrypt-hashed before storage.\n\n**409** the email already exists (case-insensitive)."
+          }
+        },
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users?page=0&size=20&sort=fullName,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "priya",
+                  "disabled": true,
+                  "description": "Matches full name or email"
+                },
+                {
+                  "key": "role",
+                  "value": "SALES",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "true",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "20"
+                },
+                {
+                  "key": "sort",
+                  "value": "fullName,asc"
+                }
+              ]
+            },
+            "description": "Use this to populate an \"assign to\" dropdown in the frontend."
+          }
+        },
+        {
+          "name": "Get user by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update user",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullName\": \"Priya Nair\",\n  \"email\": \"priya.nair@salespro.com\",\n  \"role\": \"SALES\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "`password` is optional: include it only to reset the password, omit it to keep the existing one."
+          }
+        },
+        {
+          "name": "Activate / deactivate user",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}",
+                "status"
+              ]
+            },
+            "description": "Deactivation takes effect **immediately**: the token filter reloads the user on every request, so an existing token stops working at once rather than lasting until it expires. A deactivated user logging in gets 403."
+          }
+        }
+      ]
+    }
+  ]
+}
