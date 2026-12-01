@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="SalesproCrmBackendApplication (local)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="salespro-crm-backend" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.salespro.crm.SalesproCrmBackendApplication" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/salespro-crm-backend" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
