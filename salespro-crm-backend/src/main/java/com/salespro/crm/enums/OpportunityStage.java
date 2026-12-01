@@ -1,8 +1,8 @@
 package com.salespro.crm.enums;
 
 /**
- * Sales pipeline stages. Must match the MySQL
- * enum('PROSPECTING','PROPOSAL','NEGOTIATION','WON','LOST')
+ * Sales pipeline stages. Must match the PostgreSQL
+ * CHECK (... IN ('PROSPECTING','PROPOSAL','NEGOTIATION','WON','LOST'))
  * on opportunities.stage.
  */
 public enum OpportunityStage {

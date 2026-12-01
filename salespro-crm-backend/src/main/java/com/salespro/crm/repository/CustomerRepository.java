@@ -38,14 +38,14 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     @Query("""
             SELECT c FROM Customer c
             WHERE (:search IS NULL
-                   OR LOWER(c.firstName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(c.lastName)  LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(c.email)     LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(c.company)   LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR c.phone            LIKE CONCAT('%', :search, '%'))
-              AND (:city    IS NULL OR LOWER(c.city)    = LOWER(:city))
-              AND (:state   IS NULL OR LOWER(c.state)   = LOWER(:state))
-              AND (:country IS NULL OR LOWER(c.country) = LOWER(:country))
+                   OR LOWER(c.firstName) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(c.lastName)  LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(c.email)     LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(c.company)   LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR c.phone            LIKE CONCAT('%', CAST(:search AS String), '%'))
+              AND (:city    IS NULL OR LOWER(c.city)    = LOWER(CAST(:city AS String)))
+              AND (:state   IS NULL OR LOWER(c.state)   = LOWER(CAST(:state AS String)))
+              AND (:country IS NULL OR LOWER(c.country) = LOWER(CAST(:country AS String)))
               AND (:convertedOnly IS NULL
                    OR (:convertedOnly = TRUE  AND c.convertedFromLead IS NOT NULL)
                    OR (:convertedOnly = FALSE AND c.convertedFromLead IS NULL))

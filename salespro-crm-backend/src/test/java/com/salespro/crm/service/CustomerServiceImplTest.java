@@ -113,7 +113,7 @@ class CustomerServiceImplTest {
             CustomerResponse response = service.createCustomer(create(null));
 
             assertThat(response.email()).isNull();
-            // MySQL permits many NULLs in a unique index, so the uniqueness
+            // PostgreSQL permits many NULLs in a unique index, so the uniqueness
             // check must be skipped entirely rather than run against null.
             verify(customerRepository, never()).existsByEmailIgnoreCase(isNull());
         }

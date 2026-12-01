@@ -45,15 +45,15 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
     @Query("""
             SELECT a FROM Activity a
             WHERE (:search IS NULL
-                   OR LOWER(a.title)       LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(a.description) LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR LOWER(a.title)       LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(a.description) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%')))
               AND (:type         IS NULL OR a.type = :type)
               AND (:status       IS NULL OR a.status = :status)
               AND (:assignedToId IS NULL OR a.assignedTo.id = :assignedToId)
               AND (:leadId       IS NULL OR a.lead.id = :leadId)
               AND (:customerId   IS NULL OR a.customer.id = :customerId)
-              AND (:dueFrom      IS NULL OR a.dueDate >= :dueFrom)
-              AND (:dueTo        IS NULL OR a.dueDate <= :dueTo)
+              AND (CAST(:dueFrom AS LocalDateTime) IS NULL OR a.dueDate >= :dueFrom)
+              AND (CAST(:dueTo AS LocalDateTime) IS NULL OR a.dueDate <= :dueTo)
               AND (:overdue IS NULL
                    OR (:overdue = TRUE  AND a.status = com.salespro.crm.enums.ActivityStatus.PENDING
                                         AND a.dueDate < :now)
@@ -81,7 +81,7 @@ public interface ActivityRepository extends JpaRepository<Activity, Long> {
             SELECT a FROM Activity a
             WHERE a.status = com.salespro.crm.enums.ActivityStatus.PENDING
               AND a.dueDate >= :now
-              AND (:until IS NULL OR a.dueDate <= :until)
+              AND (CAST(:until AS LocalDateTime) IS NULL OR a.dueDate <= :until)
               AND (:assignedToId IS NULL OR a.assignedTo.id = :assignedToId)
             ORDER BY a.dueDate ASC
             """)

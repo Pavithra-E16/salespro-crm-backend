@@ -1,74 +1,58 @@
 -- =====================================================================
--- SalesPro CRM - V2
+-- SalesPro CRM - V2 (PostgreSQL)
 -- Adds the columns, indexes and constraints the CRM specification needs
--- but the original schema was missing. Nothing is dropped or recreated;
--- every statement is additive.
+-- but the original schema was missing. Every statement is additive.
+--
+-- MySQL's "ON UPDATE CURRENT_TIMESTAMP" has no PostgreSQL equivalent and
+-- is not needed: every entity stamps updated_at itself via Hibernate's
+-- @UpdateTimestamp.
 -- =====================================================================
 
--- ---------------------------------------------------------------------
--- 1. users: spec requires created AND updated timestamps on all entities
--- ---------------------------------------------------------------------
-ALTER TABLE `users`
-    ADD COLUMN `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
-        ON UPDATE CURRENT_TIMESTAMP AFTER `created_at`;
+-- 1. users: created AND updated timestamps on all entities
+ALTER TABLE users
+    ADD COLUMN updated_at timestamp DEFAULT CURRENT_TIMESTAMP;
 
--- ---------------------------------------------------------------------
--- 2. leads: "Notes" field + indexes for status/source filtering and
---    email search (GET /api/leads supports filter + search)
--- ---------------------------------------------------------------------
-ALTER TABLE `leads`
-    ADD COLUMN `notes` text NULL AFTER `source`;
+-- 2. leads: "Notes" field + indexes for filtering and email search
+ALTER TABLE leads
+    ADD COLUMN notes text;
 
-CREATE INDEX `idx_leads_status`     ON `leads` (`status`);
-CREATE INDEX `idx_leads_source`     ON `leads` (`source`);
-CREATE INDEX `idx_leads_email`      ON `leads` (`email`);
-CREATE INDEX `idx_leads_created_at` ON `leads` (`created_at`);
+CREATE INDEX idx_leads_status     ON leads (status);
+CREATE INDEX idx_leads_source     ON leads (source);
+CREATE INDEX idx_leads_email      ON leads (email);
+CREATE INDEX idx_leads_created_at ON leads (created_at);
 
--- ---------------------------------------------------------------------
--- 3. customers: spec lists Address, City, State, Country as separate
---    fields. `address` is kept as the street line.
---    Unique email supports "duplicate email handling"; MySQL permits
---    multiple NULLs in a UNIQUE index, so customers converted from a
---    lead that had no email still insert fine.
--- ---------------------------------------------------------------------
-ALTER TABLE `customers`
-    ADD COLUMN `city`    varchar(100) NULL AFTER `address`,
-    ADD COLUMN `state`   varchar(100) NULL AFTER `city`,
-    ADD COLUMN `country` varchar(100) NULL AFTER `state`,
-    ADD COLUMN `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
-        ON UPDATE CURRENT_TIMESTAMP AFTER `created_at`;
+-- 3. customers: Address/City/State/Country as separate fields, and a
+--    unique email. PostgreSQL, like MySQL, allows many NULLs in a
+--    UNIQUE index, so customers converted from a lead with no email
+--    still insert fine.
+ALTER TABLE customers
+    ADD COLUMN city       varchar(100),
+    ADD COLUMN state      varchar(100),
+    ADD COLUMN country    varchar(100),
+    ADD COLUMN updated_at timestamp DEFAULT CURRENT_TIMESTAMP;
 
-CREATE UNIQUE INDEX `uq_customers_email` ON `customers` (`email`);
-CREATE INDEX `idx_customers_company`     ON `customers` (`company`);
+CREATE UNIQUE INDEX uq_customers_email ON customers (email);
+CREATE INDEX idx_customers_company     ON customers (company);
 
--- ---------------------------------------------------------------------
--- 4. opportunities: "Description" field, updated_at, and enforcement of
---    the business rule "Amount must be greater than zero".
---    The old DEFAULT 0.00 is dropped because it contradicts that rule.
--- ---------------------------------------------------------------------
-ALTER TABLE `opportunities`
-    ADD COLUMN `description` text NULL AFTER `title`,
-    ADD COLUMN `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
-        ON UPDATE CURRENT_TIMESTAMP AFTER `created_at`;
+-- 4. opportunities: description, updated_at, and the business rule
+--    "Amount must be greater than zero" (so the old DEFAULT 0.00 goes).
+ALTER TABLE opportunities
+    ADD COLUMN description text,
+    ADD COLUMN updated_at  timestamp DEFAULT CURRENT_TIMESTAMP;
 
-ALTER TABLE `opportunities`
-    ALTER COLUMN `amount` DROP DEFAULT;
+ALTER TABLE opportunities
+    ALTER COLUMN amount DROP DEFAULT;
 
-ALTER TABLE `opportunities`
-    ADD CONSTRAINT `chk_opportunity_amount_positive` CHECK (`amount` > 0);
+ALTER TABLE opportunities
+    ADD CONSTRAINT chk_opportunity_amount_positive CHECK (amount > 0);
 
-CREATE INDEX `idx_opportunities_stage`       ON `opportunities` (`stage`);
-CREATE INDEX `idx_opportunities_close_date`  ON `opportunities` (`expected_close_date`);
+CREATE INDEX idx_opportunities_stage      ON opportunities (stage);
+CREATE INDEX idx_opportunities_close_date ON opportunities (expected_close_date);
 
--- ---------------------------------------------------------------------
--- 5. activities: completion timestamp required by
---    "Completed activities must have an appropriate completion
---    timestamp", plus updated_at and an index for the
---    /upcoming and /overdue endpoints which filter on status + due_date.
--- ---------------------------------------------------------------------
-ALTER TABLE `activities`
-    ADD COLUMN `completed_at` datetime NULL AFTER `status`,
-    ADD COLUMN `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP
-        ON UPDATE CURRENT_TIMESTAMP AFTER `created_at`;
+-- 5. activities: completion timestamp, updated_at, and an index for the
+--    /upcoming and /overdue endpoints (status + due_date).
+ALTER TABLE activities
+    ADD COLUMN completed_at timestamp,
+    ADD COLUMN updated_at   timestamp DEFAULT CURRENT_TIMESTAMP;
 
-CREATE INDEX `idx_activities_status_due` ON `activities` (`status`, `due_date`);
+CREATE INDEX idx_activities_status_due ON activities (status, due_date);

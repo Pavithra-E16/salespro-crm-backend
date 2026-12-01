@@ -35,8 +35,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("""
             SELECT u FROM User u
             WHERE (:search IS NULL
-                   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(u.email)    LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(u.email)    LIKE LOWER(CONCAT('%', CAST(:search AS String), '%')))
               AND (:role IS NULL OR u.role = :role)
               AND (:active IS NULL OR u.active = :active)
             """)

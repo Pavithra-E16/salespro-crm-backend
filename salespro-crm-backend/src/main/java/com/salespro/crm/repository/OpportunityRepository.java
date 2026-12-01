@@ -55,16 +55,16 @@ public interface OpportunityRepository extends JpaRepository<Opportunity, Long> 
     @Query("""
             SELECT o FROM Opportunity o
             WHERE (:search IS NULL
-                   OR LOWER(o.title)             LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(o.description)       LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(o.customer.firstName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(o.customer.lastName)  LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(o.customer.company)   LIKE LOWER(CONCAT('%', :search, '%')))
+                   OR LOWER(o.title)             LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(o.description)       LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(o.customer.firstName) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(o.customer.lastName)  LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(o.customer.company)   LIKE LOWER(CONCAT('%', CAST(:search AS String), '%')))
               AND (:stage        IS NULL OR o.stage = :stage)
               AND (:customerId   IS NULL OR o.customer.id = :customerId)
               AND (:assignedToId IS NULL OR o.assignedTo.id = :assignedToId)
-              AND (:closeFrom    IS NULL OR o.expectedCloseDate >= :closeFrom)
-              AND (:closeTo      IS NULL OR o.expectedCloseDate <= :closeTo)
+              AND (CAST(:closeFrom AS LocalDate) IS NULL OR o.expectedCloseDate >= :closeFrom)
+              AND (CAST(:closeTo AS LocalDate) IS NULL OR o.expectedCloseDate <= :closeTo)
               AND (:openOnly IS NULL
                    OR (:openOnly = TRUE  AND o.stage NOT IN (
                             com.salespro.crm.enums.OpportunityStage.WON,

@@ -34,7 +34,7 @@ public class UserServiceImpl implements UserService {
         String email = normalizeEmail(request.email());
 
         // Checked here so the client gets a clear 409 with a useful message
-        // instead of a raw unique-index violation from MySQL.
+        // instead of a raw unique-index violation from the database.
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new DuplicateResourceException("A user already exists with email " + email);
         }

@@ -34,13 +34,13 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     @Query("""
             SELECT l FROM Lead l
             WHERE (:search IS NULL
-                   OR LOWER(l.firstName) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(l.lastName)  LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(l.email)     LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(l.company)   LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR l.phone            LIKE CONCAT('%', :search, '%'))
+                   OR LOWER(l.firstName) LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(l.lastName)  LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(l.email)     LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR LOWER(l.company)   LIKE LOWER(CONCAT('%', CAST(:search AS String), '%'))
+                   OR l.phone            LIKE CONCAT('%', CAST(:search AS String), '%'))
               AND (:status IS NULL OR l.status = :status)
-              AND (:source IS NULL OR LOWER(l.source) = LOWER(:source))
+              AND (:source IS NULL OR LOWER(l.source) = LOWER(CAST(:source AS String)))
               AND (:assignedToId IS NULL OR l.assignedTo.id = :assignedToId)
             """)
     Page<Lead> search(@Param("search") String search,
